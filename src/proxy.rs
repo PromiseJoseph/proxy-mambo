@@ -26,10 +26,10 @@ pub async fn relay(
             Ok(bytes) => bytes,
             Err(e) => {
                 send_request_error(&mut client_stream, &ProxyError::BadRequest(None), None).await?;
-                return Err(Error::new(
-                    ErrorKind::Other,
-                    format!("Failed to read from client stream: {}", e),
-                ));
+                return Err(Error::other(format!(
+                    "Failed to read from client stream: {}",
+                    e
+                )));
             }
         };
 
@@ -79,7 +79,7 @@ pub async fn relay(
 
     // Modify only the HTTP headers.
     let (updated_headers, upstream_addr) =
-        match request::update_request_headers(&request_buffer[..header_end_pos], &client, &config)
+        match request::update_request_headers(&request_buffer[..header_end_pos], client, &config)
             .await
         {
             Ok((headers, addr)) => (headers, addr),

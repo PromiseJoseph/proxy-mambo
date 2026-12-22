@@ -1,18 +1,9 @@
-use crate::config::settings::AppSettings;
-use crate::stream::handle_stream;
+use proxy_mambo::config::settings::AppSettings;
+use proxy_mambo::stream::handle_stream;
+use proxy_mambo::types::Client;
 use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
-use tracing_subscriber;
-mod algorithm;
-mod config;
-mod error;
-mod proxy;
-mod request;
-mod response;
-mod stream;
-mod types;
-use crate::types::Client;
 
 #[tokio::main]
 async fn main() {

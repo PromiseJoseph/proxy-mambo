@@ -38,7 +38,7 @@ pub struct UpstreamPool {
 }
 
 #[derive(Debug)]
-pub(crate) struct Config {
+pub struct Config {
     pub(crate) proxy_addr: String,
     pub(crate) upstream_pools: Vec<UpstreamPool>,
     pub(crate) max_header_size: usize,

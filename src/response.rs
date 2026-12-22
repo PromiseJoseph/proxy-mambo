@@ -35,8 +35,8 @@ impl ErrorResponse {
             Self::NotFound => "Route not found",
             Self::RequestHeaderFieldsTooLarge => "HTTP headers are too large",
             Self::InternalServerError => "An internal server error occurred",
-            Self::BadGateway => "Failed to connect to upstream",
-            Self::ServiceUnavailable => "No upstream server available",
+            Self::BadGateway => "Failed to connect to server",
+            Self::ServiceUnavailable => "Server unresponsive",
             Self::Forbidden => "Access denied",
         }
     }

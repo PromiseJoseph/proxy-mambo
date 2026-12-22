@@ -1,8 +1,8 @@
 use crate::types::{Config, LoadBalancingAlgorithm, Route, Upstream, UpstreamPool};
 use std::sync::{Arc, atomic::AtomicUsize};
 
-impl Config {
-    pub fn new() -> Self {
+impl Default for Config {
+    fn default() -> Self {
         Self {
             proxy_addr: "127.0.0.1:8080".to_string(),
             upstream_pools: vec![UpstreamPool {
@@ -19,7 +19,9 @@ impl Config {
             routes: vec![],
         }
     }
+}
 
+impl Config {
     // Upstream management
 
     pub fn add_upstream(&mut self, upstream_pool_id: &str, upstream: Upstream) {

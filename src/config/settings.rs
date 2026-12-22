@@ -69,7 +69,7 @@ impl AppSettings {
     }
 
     pub fn into_runtime_config(self) -> Result<Config, String> {
-        let mut config = Config::new();
+        let mut config = Config::default();
 
         config.set_proxy_addr(&self.server.address);
         config.set_max_header_size(self.server.max_header_size);
