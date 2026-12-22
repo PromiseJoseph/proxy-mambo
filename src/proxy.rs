@@ -4,6 +4,7 @@ use crate::response::send_error_response;
 use crate::types::{Client, Config, ErrorResponse};
 use std::io::{Error, ErrorKind};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::io::copy_bidirectional;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -94,6 +95,7 @@ pub async fn relay(
                     | ProxyError::UpstreamUnavailable(msg)
                     | ProxyError::BadGateway(msg)
                     | ProxyError::InternalServerError(msg)
+                    | ProxyError::ConnectTimeout(msg)
                     | ProxyError::Forbidden(msg) => msg.as_deref(),
                 };
 
@@ -102,15 +104,18 @@ pub async fn relay(
             }
         };
 
-    let mut upstream_stream = match connect_to_upstream(&upstream_addr).await {
-        Ok(strm) => strm,
-        Err(e) => {
-            tracing::error!(error = %e, "Failed to connect to upstream");
-            send_error_response(&mut client_stream, ErrorResponse::BadGateway, None).await?;
+    let mut upstream_stream =
+        match connect_to_upstream(&upstream_addr, Duration::from_secs(config.timeout_duration))
+            .await
+        {
+            Ok(strm) => strm,
+            Err(e) => {
+                tracing::error!(error = ?e, "Failed to connect to upstream");
+                send_error_response(&mut client_stream, ErrorResponse::from(&e), None).await?;
 
-            return Ok(());
-        }
-    };
+                return Ok(());
+            }
+        };
 
     // Send the updated headers.
     let mut forwarded = updated_headers;
@@ -134,10 +139,24 @@ pub async fn relay(
 }
 
 //=== handles connection to upstream ===//
-async fn connect_to_upstream(upstream_addr: &str) -> Result<TcpStream, std::io::Error> {
-    //for debugging purpose first basic test.
+pub async fn connect_to_upstream(
+    upstream_addr: &str,
+    timeout: Duration,
+) -> Result<TcpStream, ProxyError> {
     tracing::info!("Connecting to an upstream server at {}", upstream_addr);
-    TcpStream::connect(upstream_addr).await
+
+    // Wrap the connect future in a timer. If the OS has not given us an
+    // answer-- success OR refusal -- within `timeout`, the timer wins and
+    // the pending connect is dropped.
+    match tokio::time::timeout(timeout, TcpStream::connect(upstream_addr)).await {
+        Ok(Ok(stream)) => Ok(stream),
+        Ok(Err(e)) => Err(ProxyError::BadGateway(Some(format!(
+            "Failed to connect to upstream {upstream_addr}: {e}"
+        )))),
+        Err(_elapsed) => Err(ProxyError::ConnectTimeout(Some(format!(
+            "Upstream {upstream_addr} did not accept the connection within {timeout:?}"
+        )))),
+    }
 }
 
 fn find_header_end(buffer: &[u8]) -> Option<usize> {

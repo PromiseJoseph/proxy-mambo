@@ -21,6 +21,7 @@ pub struct AppSettings {
 pub struct ServerSettings {
     pub address: String,
     pub max_header_size: usize,
+    pub timeout_duration: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -73,6 +74,7 @@ impl AppSettings {
 
         config.set_proxy_addr(&self.server.address);
         config.set_max_header_size(self.server.max_header_size);
+        config.set_timeout_duration(self.server.timeout_duration); // Set default timeout duration to 5 seconds
 
         let mut upstream_pools = Vec::new();
 

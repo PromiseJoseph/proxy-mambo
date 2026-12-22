@@ -1,6 +1,7 @@
 [server]
 address = "127.0.0.1:7777"
 max_header_size = 8192
+timeout_duration = 5
 
 [logging]
 level = "info"

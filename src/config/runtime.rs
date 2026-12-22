@@ -17,6 +17,7 @@ impl Default for Config {
             }],
             max_header_size: 16384,
             routes: vec![],
+            timeout_duration: 5,
         }
     }
 }
@@ -121,5 +122,12 @@ impl Config {
 
     pub fn check_route_exists(&self, path: &str) -> bool {
         self.routes.iter().any(|r| r.path == path)
+    }
+
+    pub fn set_timeout_duration(&mut self, timeout_duration: u64) {
+        self.timeout_duration = timeout_duration;
+    }
+    pub fn get_timeout_duration(&self) -> u64 {
+        self.timeout_duration
     }
 }
