@@ -9,18 +9,20 @@ pub async fn handle_stream(
     client: Client,
     config: Arc<Config>,
 ) -> Result<(), Error> {
-    loop {
-        let peer_addr = &client.peer_addr;
+    // One relay session per connection: `proxy::relay` reads the request
+    // headers, connects an upstream, and relays bytes in both directions
+    // until either side closes the connection. Re-routing subsequent requests
+    // on the same connection (true keep-alive) is a future feature.
+    let peer_addr = &client.peer_addr;
 
-        match proxy::relay(client_stream, &client, config).await {
-            Ok(()) => {
-                tracing::info!(client = %peer_addr, "Finished proxying for client");
-                return Ok(());
-            }
-            Err(e) => {
-                tracing::error!(client = %peer_addr, error = %e, "Proxying for client failed");
-                return Err(e);
-            }
+    match proxy::relay(client_stream, &client, config).await {
+        Ok(()) => {
+            tracing::info!(client = %peer_addr, "Finished proxying for client");
+            Ok(())
+        }
+        Err(e) => {
+            tracing::error!(client = %peer_addr, error = %e, "Proxying for client failed");
+            Err(e)
         }
     }
 }
