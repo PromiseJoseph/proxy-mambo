@@ -21,7 +21,16 @@ pub struct AppSettings {
 pub struct ServerSettings {
     pub address: String,
     pub max_header_size: usize,
-    pub timeout_duration: u64,
+    pub connection_timeout: u64,
+    // New key: given a serde default so existing Config.toml files that don't
+    // have it still parse. A required field would panic at startup instead.
+    #[serde(default = "default_read_timeout")]
+    pub read_timeout: u64,
+}
+
+/// Fallback for `read_timeout` when it is absent from the config file.
+fn default_read_timeout() -> u64 {
+    30
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,7 +83,8 @@ impl AppSettings {
 
         config.set_proxy_addr(&self.server.address);
         config.set_max_header_size(self.server.max_header_size);
-        config.set_timeout_duration(self.server.timeout_duration); // Set default timeout duration to 5 seconds
+        config.set_connection_timeout(self.server.connection_timeout); // Set default timeout duration to 5 seconds
+        config.set_read_timeout(self.server.read_timeout);
 
         let mut upstream_pools = Vec::new();
 
