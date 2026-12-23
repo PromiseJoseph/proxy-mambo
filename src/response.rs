@@ -13,6 +13,7 @@ impl ErrorResponse {
             Self::InternalServerError => 500,
             Self::BadGateway => 502,
             Self::ServiceUnavailable => 503,
+            Self::GatewayTimeout => 504,
             Self::Forbidden => 403,
         }
     }
@@ -25,6 +26,7 @@ impl ErrorResponse {
             Self::InternalServerError => "Internal Server Error",
             Self::BadGateway => "Bad Gateway",
             Self::ServiceUnavailable => "Service Unavailable",
+            Self::GatewayTimeout => "Gateway Timeout",
             Self::Forbidden => "Forbidden",
         }
     }
@@ -37,6 +39,7 @@ impl ErrorResponse {
             Self::InternalServerError => "An internal server error occurred",
             Self::BadGateway => "Failed to connect to server",
             Self::ServiceUnavailable => "Server unresponsive",
+            Self::GatewayTimeout => "Upstream server timed out",
             Self::Forbidden => "Access denied",
         }
     }

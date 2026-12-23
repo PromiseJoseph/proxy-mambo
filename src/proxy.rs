@@ -4,8 +4,8 @@ use crate::response::send_error_response;
 use crate::types::{Client, Config, ErrorResponse};
 use std::io::{Error, ErrorKind};
 use std::sync::Arc;
-use tokio::io::copy_bidirectional;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 pub async fn relay(
@@ -94,6 +94,7 @@ pub async fn relay(
                     | ProxyError::UpstreamUnavailable(msg)
                     | ProxyError::BadGateway(msg)
                     | ProxyError::InternalServerError(msg)
+                    | ProxyError::ConnectTimeout(msg)
                     | ProxyError::Forbidden(msg) => msg.as_deref(),
                 };
 
@@ -102,11 +103,16 @@ pub async fn relay(
             }
         };
 
-    let mut upstream_stream = match connect_to_upstream(&upstream_addr).await {
+    let mut upstream_stream = match connect_to_upstream(
+        &upstream_addr,
+        Duration::from_secs(config.connection_timeout),
+    )
+    .await
+    {
         Ok(strm) => strm,
         Err(e) => {
-            tracing::error!(error = %e, "Failed to connect to upstream");
-            send_error_response(&mut client_stream, ErrorResponse::BadGateway, None).await?;
+            tracing::error!(error = ?e, "Failed to connect to upstream");
+            send_error_response(&mut client_stream, ErrorResponse::from(&e), None).await?;
 
             return Ok(());
         }
@@ -118,9 +124,45 @@ pub async fn relay(
 
     upstream_stream.write_all(&forwarded).await?;
 
-    // Relay bytes in both directions
-    let (client_to_upstream, upstream_to_client) =
-        copy_bidirectional(&mut client_stream, &mut upstream_stream).await?;
+    // Relay bytes in both directions.
+    // Run one pump per direction,each with an *idle* deadlines
+    // to prevent a connection that goes quiet right after the connect
+    // from being relayed forever.
+    // The timer resets on every chunk,
+    // a slow-but-flowing response survives, while a silent one is cut off.
+
+    let idle = Duration::from_secs(config.read_timeout);
+
+    let (mut client_reader, mut client_writer) = client_stream.into_split();
+    let (mut upstream_reader, mut upstream_writer) = upstream_stream.into_split();
+
+    let (
+        (client_to_upstream, client_to_upstream_res),
+        (upstream_to_client, upstream_to_client_res),
+    ) = tokio::join!(
+        pump(&mut client_reader, &mut upstream_writer, idle),
+        pump(&mut upstream_reader, &mut client_writer, idle),
+    );
+
+    // If the upstream never sent a single byte and its pump died to the
+    // idle timeout, the client sees afresh 504..
+
+    if upstream_to_client == 0
+        && matches!(&upstream_to_client_res, Err(e) if e.kind() == ErrorKind::TimedOut)
+    {
+        tracing::warn!(
+            upstream = %upstream_addr,
+            "Upstream stayed silent for {:?}; sending 504",
+            idle
+        );
+        send_error_response(&mut client_writer, ErrorResponse::GatewayTimeout, None).await?;
+    } else if client_to_upstream_res.is_err() || upstream_to_client_res.is_err() {
+        tracing::warn!(
+            client_to_upstream = ?client_to_upstream_res,
+            upstream_to_client = ?upstream_to_client_res,
+            "relay ended in error"
+        );
+    }
 
     tracing::info!(
         client = %client.peer_addr,
@@ -133,11 +175,61 @@ pub async fn relay(
     Ok(())
 }
 
+/*
+====
+Copy bytes from `src` to `dst` until `src` reaches EOF or errors, 0r until no data arrives for a full `idle` window.
+
+Returns the number of bytes copied even on error
+===
+*/
+async fn pump<R, W>(src: &mut R, dst: &mut W, idle: Duration) -> (u64, std::io::Result<()>)
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mut buf = [0u8; 4096];
+    let mut total = 0u64;
+
+    loop {
+        match tokio::time::timeout(idle, src.read(&mut buf)).await {
+            // `idle` elapsed with no data in this direction.
+            Err(_) => return (total, Err(Error::new(ErrorKind::TimedOut, "idle timeout"))),
+            // EOF: half-close the destination's write side, then stop.
+            Ok(Ok(0)) => {
+                let _ = dst.shutdown().await;
+                return (total, Ok(()));
+            }
+            Ok(Ok(n)) => {
+                total += n as u64;
+                if dst.write_all(&buf[..n]).await.is_err() {
+                    return (total, Err(Error::other("write to destination failed")));
+                }
+            }
+            // The source read failed (reset, broken pipe, ...).
+            Ok(Err(e)) => return (total, Err(e)),
+        }
+    }
+}
+
 //=== handles connection to upstream ===//
-async fn connect_to_upstream(upstream_addr: &str) -> Result<TcpStream, std::io::Error> {
-    //for debugging purpose first basic test.
+pub async fn connect_to_upstream(
+    upstream_addr: &str,
+    timeout: Duration,
+) -> Result<TcpStream, ProxyError> {
     tracing::info!("Connecting to an upstream server at {}", upstream_addr);
-    TcpStream::connect(upstream_addr).await
+
+    // Wrap the connect future in a timer. If the OS has not given us an
+    // answer-- success OR refusal -- within `timeout`, the timer wins and
+    // the pending connect is dropped.
+    match tokio::time::timeout(timeout, TcpStream::connect(upstream_addr)).await {
+        Ok(Ok(stream)) => Ok(stream),
+        Ok(Err(e)) => Err(ProxyError::BadGateway(Some(format!(
+            "Failed to connect to upstream {upstream_addr}: {e}"
+        )))),
+        Err(_elapsed) => Err(ProxyError::ConnectTimeout(Some(format!(
+            "Upstream {upstream_addr} did not accept the connection within {timeout:?}"
+        )))),
+    }
 }
 
 fn find_header_end(buffer: &[u8]) -> Option<usize> {

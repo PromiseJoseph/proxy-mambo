@@ -43,6 +43,8 @@ pub struct Config {
     pub(crate) upstream_pools: Vec<UpstreamPool>,
     pub(crate) max_header_size: usize,
     pub(crate) routes: Vec<Route>,
+    pub(crate) connection_timeout: u64,
+    pub(crate) read_timeout: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -53,5 +55,6 @@ pub enum ErrorResponse {
     InternalServerError,
     BadGateway,
     ServiceUnavailable,
+    GatewayTimeout,
     Forbidden,
 }

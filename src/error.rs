@@ -7,6 +7,7 @@ pub enum ProxyError {
     RequestHeaderFieldsTooLarge(Option<String>),
     UpstreamUnavailable(Option<String>),
     BadGateway(Option<String>),
+    ConnectTimeout(Option<String>),
     InternalServerError(Option<String>),
     Forbidden(Option<String>),
 }
@@ -19,6 +20,7 @@ impl From<&ProxyError> for ErrorResponse {
             ProxyError::RequestHeaderFieldsTooLarge(_) => Self::RequestHeaderFieldsTooLarge,
             ProxyError::UpstreamUnavailable(_) => Self::ServiceUnavailable,
             ProxyError::BadGateway(_) => Self::BadGateway,
+            ProxyError::ConnectTimeout(_) => Self::GatewayTimeout,
             ProxyError::InternalServerError(_) => Self::InternalServerError,
             ProxyError::Forbidden(_) => Self::Forbidden,
         }

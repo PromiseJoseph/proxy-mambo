@@ -17,6 +17,8 @@ impl Default for Config {
             }],
             max_header_size: 16384,
             routes: vec![],
+            connection_timeout: 5,
+            read_timeout: 30,
         }
     }
 }
@@ -121,5 +123,20 @@ impl Config {
 
     pub fn check_route_exists(&self, path: &str) -> bool {
         self.routes.iter().any(|r| r.path == path)
+    }
+
+    pub fn set_connection_timeout(&mut self, timeout_duration: u64) {
+        self.connection_timeout = timeout_duration;
+    }
+    pub fn get_connection_timeout(&self) -> u64 {
+        self.connection_timeout
+    }
+
+    pub fn set_read_timeout(&mut self, read_timeout: u64) {
+        self.read_timeout = read_timeout;
+    }
+
+    pub fn get_read_timeout(&self) -> u64 {
+        self.read_timeout
     }
 }
